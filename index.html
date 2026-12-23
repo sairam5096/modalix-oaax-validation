@@ -206,7 +206,7 @@
           <tbody id="somtbl"></tbody>
         </table>
       </div>
-      <p class="note">Detectors: COCO mAP@[.5:.95] on 100 val2017 images, letterboxed to the model size. Classifiers: top-1 on 50 ImageNet images. Emotion, MobileNetV2 and CLIP: agreement or cosine against FP32. "Raw" means the board returns the model's head tensors with their ONNX names, and the boxes are decoded on the host (by a VMS's own post-processor, for example). "In runtime" means the OAAX runtime returns finished boxes. *YOLOX-S int8 is being re-calibrated (0.481 with the earlier calibration on the host); a bf16 build is in progress.</p>
+      <p class="note">Detectors: COCO mAP@[.5:.95] on 100 val2017 images, letterboxed to the model size. Classifiers: top-1 on 50 ImageNet images. Emotion, MobileNetV2 and CLIP: agreement or cosine against FP32. "Raw" means the board returns the model's head tensors with their ONNX names, and the boxes are decoded on the host (by a VMS's own post-processor, for example). "In runtime" means the OAAX runtime returns finished boxes.</p>
     </div>
   </section>
 
@@ -232,8 +232,12 @@
         <p>Returning raw YOLOv8s heads cost 40.7 ms per frame, 23 ms of it converting outputs on the CPU. Most of that was page faults from allocating fresh multi-MB buffers every frame. With buffer reuse and a single tiled conversion pass it is <b>17.5 ms</b>, with byte-identical outputs. YOLOv5s with decode in the runtime went from 58.9 to 26.7 ms.</p>
       </div>
       <div class="finding warn">
+        <div class="fh"><span class="tag">Layout trap · fixed</span><h3>An 80×80×80 output looks the same in either layout</h3></div>
+        <p>The MLA returns outputs channel-last. YOLOX-S's 80-class map at 80×80 has C = H = W, so code that infers the layout from the shape silently skips the transpose. That cost YOLOX-S 0.07 mAP on the board (0.40 instead of 0.48), and the same trap had hidden a YOLOv8s simulation mismatch. The runtime and the checks now always treat MLA outputs as channel-last.</p>
+      </div>
+      <div class="finding warn">
         <div class="fh"><span class="tag">Precision</span><h3>YOLOX-Nano: use bf16</h3></div>
-        <p>int8 YOLOX-Nano loses a third of its mAP (0.333 → 0.207), and the board matches the simulation exactly, so this is quantization, not the runtime. <b>bf16 gives 0.330 on the board at the same speed</b> (103 fps raw vs. 98 int8). YOLOX-S int8 is also calibration-sensitive (0.481 vs. 0.403 depending on how calibration images are resized).</p>
+        <p>int8 YOLOX-Nano loses a third of its mAP (0.333 → 0.207), and the board matches the simulation exactly, so this is quantization, not the runtime. <b>bf16 gives 0.330 on the board at the same speed</b> (103 fps raw vs. 98 int8). YOLOX-S holds up in int8 (0.497 → 0.478).</p>
       </div>
       <div class="finding warn">
         <div class="fh"><span class="tag">int8 pitfall</span><h3>One output tensor mixing boxes and scores</h3></div>
@@ -365,7 +369,7 @@
     ['YOLOv4-tiny', 'int8', 'mla', '1 MLA', '0.286 → 0.250', '', 'pass', 'OK'],
     ['YOLOX-Nano', 'bf16', 'mla', '1 MLA', '0.333 → 0.330', 'int8 gives 0.207; verified on the SOM', 'warn', 'fixed in dev toolchain'],
     ['YOLOX-Tiny', 'int8', 'mla', '1 MLA', '0.390 → 0.370', '', 'warn', 'fixed in dev toolchain'],
-    ['YOLOX-S', 'int8', 'mla', '1 MLA', '0.497 → 0.481', 'calibration-sensitive (0.403 with letterbox calibration); runs on the SOM', 'warn', 'fixed in dev toolchain'],
+    ['YOLOX-S', 'int8', 'mla', '1 MLA', '0.497 → 0.478', 'verified on the SOM', 'warn', 'fixed in dev toolchain'],
     ['Other detectors'],
     ['D-FINE-S', '—', 'fail', 'not yet', 'FP32 0.549', '10 images; int8: NaN in LayerNorm quantization; bf16: compiler assertion', 'fail', 'rejected: 2nd dynamic input'],
     ['PicoDet-S 416', 'bf16', 'warn', '2 MLA + 4 CPU', '0.392 → 0.390', 'post-NMS cut; int8 collapses the scores (0.001)', 'fail', 'rejected: 2 inputs, in-graph NMS'],
@@ -417,7 +421,9 @@
     ['YOLOX-Nano', 'bf16', 'cosine ≥ 0.998', '0.330 (0.333)', 'raw', '103'],
     ['YOLOX-Nano', 'bf16', '—', '0.317 (0.333)', 'in runtime (CPU)', '72'],
     ['YOLOX-Nano', 'int8', 'identical', '0.207 (0.333)', 'raw', '98'],
-    ['YOLOX-S*', 'int8', 'identical', '0.403 (0.497)', 'raw', '74'],
+    ['YOLOX-S', 'int8', 'identical', '0.478 (0.497)', 'raw', '68'],
+    ['YOLOX-S', 'int8', '—', '0.471 (0.497)', 'in runtime (CPU)', '44'],
+    ['YOLOX-S', 'bf16', 'cosine ≥ 0.999', '0.493 (0.497)', 'raw', '52'],
     ['ResNet50', 'int8', 'identical', 'top-1 0.90 (0.92)', 'raw', '298'],
     ['MobileNetV2 0.35 (NHWC)', 'int8', 'identical', '94% agree, cos 0.992', 'raw', '361'],
     ['Emotion (64×64 gray)', 'int8', 'cosine ≥ 0.992', '85% agree, cos 0.994', 'raw', '438'],
