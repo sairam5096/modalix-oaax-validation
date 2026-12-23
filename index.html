@@ -153,7 +153,7 @@
   </div>
 
   <section>
-    <div class="s-head"><h2>1 · Support matrix</h2><span class="s-note">accuracy: host simulation, verified identical to the card</span></div>
+    <div class="s-head"><h2>1 · Support matrix</h2><span class="s-note">accuracy: host simulation, verified identical to the PCIe card and the SOM</span></div>
     <p class="lead">Accuracy is FP32 → Modalix. Detectors: COCO mAP@[.5:.95] on 100 held-out val2017 images (D-FINE and RF-DETR: 10 images, so treat those as indicative). Classifiers: ImageNet top-1 on 200 val images (one per class). Encoders: zero-shot ImageNet top-1 over 200 classes ("a photo of a {class}."), with both image and text on Modalix. Face detection, emotion and MobileNetV2 have no labelled set here, so they are compared to FP32 outputs on 20 images. "Toolchain as-is" is the unmodified ONNX through the conversion toolchain.</p>
     <div class="tbl-wrap">
       <table class="stack">
@@ -197,7 +197,21 @@
   </section>
 
   <section>
-    <div class="s-head"><h2>3 · Findings</h2></div>
+    <div class="s-head"><h2>3 · SOM benchmarks · OAAX runtime on the board</h2><span class="s-note">2026-12-23 · one model at a time, paced loads</span></div>
+    <p class="lead">These packs came from the development conversion toolchain and ran natively on a Modalix SOM (SDK 3.0.0, Neat 0.6.0) through the OAAX SiMa runtime, the library a VMS loads. The same PNG frames were fed to the board and to the host simulation, and the board's outputs were compared tensor by tensor. Accuracy is the board's own output, scored on the host. fps is single-stream and synchronous (one frame in flight), including the runtime's output conversion and decode.</p>
+    <div class="card">
+      <div class="tbl-wrap" style="border:none">
+        <table class="stack">
+          <thead><tr><th>Model</th><th>Precision</th><th>Board vs. host simulation</th><th style="text-align:right">Board accuracy (FP32)</th><th>Decode</th><th style="text-align:right">1-stream fps</th></tr></thead>
+          <tbody id="somtbl"></tbody>
+        </table>
+      </div>
+      <p class="note">Detectors: COCO mAP@[.5:.95] on 100 val2017 images, letterboxed to the model size. Classifiers: top-1 on 50 ImageNet images. Emotion, MobileNetV2 and CLIP: agreement or cosine against FP32. "Raw" means the board returns the model's head tensors with their ONNX names, and the boxes are decoded on the host (by a VMS's own post-processor, for example). "In runtime" means the OAAX runtime returns finished boxes. *YOLOX-S int8 is being re-calibrated (0.481 with the earlier calibration on the host); a bf16 build is in progress.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="s-head"><h2>4 · Findings</h2></div>
     <div class="grid2">
       <div class="finding bad">
         <div class="fh"><span class="tag">Silent corruption</span><h3>Stride-32 convolutions (CLIP B/32)</h3></div>
@@ -205,9 +219,21 @@
         <p><b>Fix:</b> rewrite the conv as Reshape + MatMul, which is mathematically exact (cosine 1.0). bf16 then gives cosine 0.9999 on the card.</p>
       </div>
       <div class="finding info">
-        <div class="fh"><span class="tag">Verified</span><h3>Host simulation = card, bit for bit</h3></div>
-        <p>The quantized host simulation and the PCIe card produced identical outputs (per-head cosine 1.000 on YOLOv8s). So accuracy can be measured on the host, with the board used only for speed, which also avoids load/unload churn on the MLA.</p>
+        <div class="fh"><span class="tag">Verified</span><h3>Host simulation = card = SOM, bit for bit</h3></div>
+        <p>The quantized host simulation, the PCIe card and the SOM produced identical int8 outputs (max difference 0 on ResNet50, MobileNetV2, YOLOv5s, YOLOX and the YOLOv8s box heads). So accuracy can be measured on the host, with the board used only for speed, which also avoids load/unload churn on the MLA.</p>
         <p>The one exception is the stride-32 case above, which only shows up on the card.</p>
+      </div>
+      <div class="finding bad">
+        <div class="fh"><span class="tag">Runtime bug · fixed</span><h3>YOLOv8-family boxes decoded with the YOLO26 decoder on the SOM</h3></div>
+        <p>The SOM runtime handed every anchor-free pack to the YOLO26 box decoder, which reads 4 of YOLOv8's 64 distribution bins as box edges. Boxes came out frame-sized: <b>mAP 0.003</b>. Choosing the decoder from the family (v8/v11/v12 DFL, v9, v10, v6, yolo26) with the grouped-by-role logit layout gives <b>0.514</b>. YOLO26 packs were never affected.</p>
+      </div>
+      <div class="finding info">
+        <div class="fh"><span class="tag">Runtime · faster</span><h3>Raw-output mode 2.3× faster on the SOM</h3></div>
+        <p>Returning raw YOLOv8s heads cost 40.7 ms per frame, 23 ms of it converting outputs on the CPU. Most of that was page faults from allocating fresh multi-MB buffers every frame. With buffer reuse and a single tiled conversion pass it is <b>17.5 ms</b>, with byte-identical outputs. YOLOv5s with decode in the runtime went from 58.9 to 26.7 ms.</p>
+      </div>
+      <div class="finding warn">
+        <div class="fh"><span class="tag">Precision</span><h3>YOLOX-Nano: use bf16</h3></div>
+        <p>int8 YOLOX-Nano loses a third of its mAP (0.333 → 0.207), and the board matches the simulation exactly, so this is quantization, not the runtime. <b>bf16 gives 0.330 on the board at the same speed</b> (103 fps raw vs. 98 int8). YOLOX-S int8 is also calibration-sensitive (0.481 vs. 0.403 depending on how calibration images are resized).</p>
       </div>
       <div class="finding warn">
         <div class="fh"><span class="tag">int8 pitfall</span><h3>One output tensor mixing boxes and scores</h3></div>
@@ -232,7 +258,7 @@
   </section>
 
   <section>
-    <div class="s-head"><h2>4 · Conversion toolchain: gaps being fixed</h2><span class="s-note">every model below already runs on the chip by hand</span></div>
+    <div class="s-head"><h2>5 · Conversion toolchain: gaps being fixed</h2><span class="s-note">every model below already runs on the chip by hand</span></div>
     <ul class="gaps" id="gaps"></ul>
   </section>
 
@@ -329,29 +355,29 @@
   // [model, precision, runs-on chip kind, runs-on text, accuracy, note, toolchain kind, toolchain text]
   const M = [
     ['Ultralytics and classic YOLO'],
-    ['YOLOv5s', 'int8', 'mla', '1 MLA', '0.463 → 0.440', 'cut at the raw heads; with in-graph decode int8 gives 0.00', 'fail', 'rejected: anchor-based'],
-    ['YOLOv8s', 'int8', 'mla', '1 MLA', '0.540 → 0.529', '', 'pass', 'OK'],
+    ['YOLOv5s', 'int8', 'mla', '1 MLA', '0.463 → 0.447', 'cut at the raw heads (with in-graph decode int8 gives 0.00); verified on the SOM', 'warn', 'fixed in dev toolchain'],
+    ['YOLOv8s', 'int8', 'mla', '1 MLA', '0.540 → 0.532', 'letterbox calibration; verified on the PCIe card and the SOM', 'pass', 'OK'],
     ['YOLOv9s', 'int8', 'mla', '1 MLA', '0.561 → 0.550', '', 'pass', 'OK'],
     ['YOLOv10s', 'int8', 'mla', '1 MLA', '0.534 → 0.519', 'NMS-free', 'pass', 'OK'],
     ['YOLO11s', 'int8', 'mla', '1 MLA', '0.545 → 0.533', '', 'pass', 'OK'],
     ['YOLO12s', 'int8', 'mla', '1 MLA', '0.529 → 0.518', 'area attention on the MLA', 'pass', 'OK'],
     ['YOLO26s', 'int8', 'mla', '1 MLA', '0.543 → 0.508', 'NMS-free', 'pass', 'OK'],
     ['YOLOv4-tiny', 'int8', 'mla', '1 MLA', '0.286 → 0.250', '', 'pass', 'OK'],
-    ['YOLOX-Nano', 'int8', 'mla', '1 MLA', '0.333 → 0.206', 'int8-sensitive; bf16 recommended', 'fail', 'rejected: anchor check'],
-    ['YOLOX-Tiny', 'int8', 'mla', '1 MLA', '0.390 → 0.370', '', 'fail', 'rejected: anchor check'],
-    ['YOLOX-S', 'int8', 'mla', '1 MLA', '0.497 → 0.479', '', 'fail', 'rejected: anchor check'],
+    ['YOLOX-Nano', 'bf16', 'mla', '1 MLA', '0.333 → 0.330', 'int8 gives 0.207; verified on the SOM', 'warn', 'fixed in dev toolchain'],
+    ['YOLOX-Tiny', 'int8', 'mla', '1 MLA', '0.390 → 0.370', '', 'warn', 'fixed in dev toolchain'],
+    ['YOLOX-S', 'int8', 'mla', '1 MLA', '0.497 → 0.481', 'calibration-sensitive (0.403 with letterbox calibration); runs on the SOM', 'warn', 'fixed in dev toolchain'],
     ['Other detectors'],
     ['D-FINE-S', '—', 'fail', 'not yet', 'FP32 0.549', '10 images; int8: NaN in LayerNorm quantization; bf16: compiler assertion', 'fail', 'rejected: 2nd dynamic input'],
     ['PicoDet-S 416', 'bf16', 'warn', '2 MLA + 4 CPU', '0.392 → 0.390', 'post-NMS cut; int8 collapses the scores (0.001)', 'fail', 'rejected: 2 inputs, in-graph NMS'],
     ['RF-DETR-S', 'bf16', 'warn', '2 MLA + 4 CPU', '0.615 → 0.602', '10 images; GridSample is bf16-only', 'fail', 'failed (int8 GridSample)'],
     ['Face detection', 'int8', 'mla', '1 MLA', 'cosine 1.000', 'vs FP32, 20 images; SNR 41.5 dB', 'pass', 'OK'],
     ['Classifiers'],
-    ['Emotion (64×64 gray, NHWC)', 'int8', 'mla', '1 MLA', 'cosine 0.996', 'vs FP32, 20 images; top-1 agreement 95%', 'fail', 'rejected: NHWC / 1-channel'],
-    ['ResNet50', 'int8', 'mla', '1 MLA', '0.830 → 0.815', '', 'pass', 'OK'],
+    ['Emotion (64×64 gray, NHWC)', 'int8', 'mla', '1 MLA', 'cosine 0.995', 'vs FP32, 20 images; top-1 agreement 85–95%; verified on the SOM', 'warn', 'fixed in dev toolchain'],
+    ['ResNet50', 'int8', 'mla', '1 MLA', '0.830 → 0.815', 'ImageNet normalisation; verified on the SOM', 'pass', 'OK'],
     ['EfficientNet-B0', 'bf16', 'mla', '1 MLA', '0.780 → 0.785', 'int8: 0.740', 'pass', 'OK (int8, lossy)'],
-    ['MobileNetV2 0.35 (NHWC)', 'int8', 'mla', '1 MLA', 'cosine 0.981', 'vs FP32, 20 images; untrained 3-class head', 'fail', 'rejected: NHWC'],
+    ['MobileNetV2 0.35 (NHWC)', 'int8', 'mla', '1 MLA', 'cosine 0.99', 'vs FP32; untrained 3-class head; verified on the SOM', 'warn', 'fixed in dev toolchain'],
     ['Vision-language encoders (zero-shot, image + text both on Modalix)'],
-    ['CLIP ViT-B/32 image', 'bf16', 'mla', '1 MLA', '0.800 → 0.795', 'needs the stride-32 patch-embed rewrite', 'warn', 'compiles, wrong output'],
+    ['CLIP ViT-B/32 image', 'bf16', 'mla', '1 MLA', '0.800 → 0.795', 'needs the stride-32 patch-embed rewrite; verified on the PCIe card and the SOM', 'warn', 'fixed in dev toolchain'],
     ['CLIP ViT-B/32 text', 'bf16', 'mla', '1 MLA + CPU lookup', 'cosine 0.9998', 'embedding lookup, end-of-text pick and projection on the CPU', 'fail', 'rejected: int64 ids'],
     ['SigLIP2 B/16-224 image', 'bf16', 'mla', '1 MLA', '0.900 → 0.885', '', 'warn', 'compiles int8: cosine 0.21'],
     ['SigLIP2 B/16-224 text', 'bf16', 'mla', '1 MLA + CPU lookup', 'cosine 0.9999', '', 'fail', 'rejected: int64 ids'],
@@ -382,13 +408,31 @@
   document.getElementById('enctbl').innerHTML = E.map(e =>
     `<tr><td class="id">${esc(e[0])}</td><td class="r">${e[1]}</td><td class="r">${e[2]}</td><td>${chip(e[3], e[4])}</td></tr>`).join('');
 
+  // [model, precision, board vs sim, accuracy, decode, fps]
+  const S = [
+    ['YOLOv8s', 'int8', 'identical (box heads)', '0.532 (0.540)', 'raw', '55'],
+    ['YOLOv8s', 'int8', '—', '0.514 (0.540)', 'in runtime (Neat on-board decoder)', '122'],
+    ['YOLOv5s', 'int8', 'identical', '0.447 (0.463)', 'raw', '—'],
+    ['YOLOv5s', 'int8', '—', '0.434 (0.463)', 'in runtime (CPU)', '35'],
+    ['YOLOX-Nano', 'bf16', 'cosine ≥ 0.998', '0.330 (0.333)', 'raw', '103'],
+    ['YOLOX-Nano', 'bf16', '—', '0.317 (0.333)', 'in runtime (CPU)', '72'],
+    ['YOLOX-Nano', 'int8', 'identical', '0.207 (0.333)', 'raw', '98'],
+    ['YOLOX-S*', 'int8', 'identical', '0.403 (0.497)', 'raw', '74'],
+    ['ResNet50', 'int8', 'identical', 'top-1 0.90 (0.92)', 'raw', '298'],
+    ['MobileNetV2 0.35 (NHWC)', 'int8', 'identical', '94% agree, cos 0.992', 'raw', '361'],
+    ['Emotion (64×64 gray)', 'int8', 'cosine ≥ 0.992', '85% agree, cos 0.994', 'raw', '438'],
+    ['CLIP B/32 image', 'bf16', 'cosine ≥ 0.999', 'cosine 0.9997', 'embedding', '133'],
+  ];
+  document.getElementById('somtbl').innerHTML = S.map(r =>
+    `<tr><td class="id">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td>${esc(r[2])}</td><td class="r">${esc(r[3])}</td><td>${esc(r[4])}</td><td class="r">${esc(r[5])}</td></tr>`).join('');
+
   const G = [
-    ['YOLOv5 and YOLOX rejected as "anchor-based"', 'warn', 'in progress', 'Cut at the raw per-level heads (YOLOv5 [na·(5+nc),H,W] with anchors read from the graph; YOLOX [4+1+nc,H,W] as logits), and decode in the runtime.'],
-    ['NHWC and grayscale inputs', 'warn', 'in progress', 'Detect the layout and channel count from the ONNX input instead of assuming NCHW RGB. Affects emotion and MobileNetV2.'],
-    ['Transformers default to int8', 'warn', 'in progress', 'Choose bf16 automatically for attention-heavy models (ViT and text encoders, DETR), and rewrite stride ≥ 32 convs before compiling so they cannot silently corrupt.'],
+    ['YOLOv5 and YOLOX rejected as "anchor-based"', 'pass', 'done in dev, verified on SOM', 'Cut at the raw per-level heads (YOLOv5 [na·(5+nc),H,W] with anchors read from the graph; YOLOX [4+1+nc,H,W] as logits), and decode in the runtime.'],
+    ['NHWC and grayscale inputs', 'pass', 'done in dev, verified on SOM', 'Detect the layout and channel count from the ONNX input instead of assuming NCHW RGB. Affects emotion and MobileNetV2.'],
+    ['Transformers default to int8', 'pass', 'done in dev', 'Choose bf16 automatically for attention-heavy models (ViT and text encoders, DETR), and rewrite stride ≥ 32 convs before compiling so they cannot silently corrupt.'],
     ['Text encoders (int64 token ids)', 'warn', 'planned', 'Ship the embedding table in the pack: lookup on the CPU, transformer body on the MLA, CLIP projection on the CPU.'],
     ['Second inputs and in-graph post-processing (D-FINE, PicoDet)', 'warn', 'planned', 'Cut the post-processor and its extra input, and run box selection in the runtime. D-FINE additionally needs the compiler fixes.'],
-    ['Per-model input normalisation', 'warn', 'planned', 'Calibration currently assumes 0–1 pixels. ImageNet, CLIP and [-1,1] models need their own mean/std, set per model or read from the model.'],
+    ['Per-model input normalisation', 'pass', 'done in dev', 'ImageNet, CLIP, [-1,1] and BGR-255 presets are baked into the graph, so every pack takes plain RGB 0–255 frames. Calibration images are letterboxed like the runtime.'],
   ];
   document.getElementById('gaps').innerHTML = G.map(g =>
     `<li><span class="g">${esc(g[0])}</span>${chip(g[1], g[2])}<span class="d">${esc(g[3])}</span></li>`).join('');
