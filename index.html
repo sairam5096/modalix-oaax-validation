@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Modalix OAAX Validation</title>
+<meta name="claude:search" content="Validation report for SiMa Modalix running OAAX models: a 25-model support matrix (YOLO detectors, DETR-style detectors, classifiers, CLIP and SigLIP2 encoders) with accuracy versus FP32, MLA placement and PCIe card throughput on SDK 3.0.0, plus the earlier SDK 2.1.3 campaign. Tables, bar charts and findings cards in a teal technical style.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --bg:#EEF2F2; --surface:#FFFFFF; --surface-2:#F5F8F8; --border:#D2DBDB; --hair:#E4EAEA;
+    --text:#121A1D; --muted:#586669; --faint:#6E7F83;
+    --accent:#0C8894; --accent-2:#0A6B75; --accent-soft:#D8EEF0;
+    --pass:#2E9E56; --warn:#B0770F; --fail:#CF3A3F;
+    --pass-soft:#DDF0E3; --warn-soft:#F6EAD2; --fail-soft:#F6DEDF;
+    --s1:#0C8894; --s2:#E0761A;
+    --shadow:0 1px 2px rgba(16,32,36,.05),0 8px 24px -12px rgba(16,32,36,.14);
+  }
+  @media (prefers-color-scheme:dark){
+   :root:not([data-theme="light"]){
+    --bg:#0E1417; --surface:#141C20; --surface-2:#18242A; --border:#28363B; --hair:#1E2A2F;
+    --text:#E7EFF1; --muted:#94A6AB; --faint:#7D8F94;
+    --accent:#26C3D0; --accent-2:#5AD6DF; --accent-soft:#10312F;
+    --pass:#46C071; --warn:#E2A93E; --fail:#ED5B60;
+    --pass-soft:#12291B; --warn-soft:#2A2110; --fail-soft:#2C1416;
+    --s1:#26C3D0; --s2:#F29A45;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px -14px rgba(0,0,0,.6);
+   }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0E1417; --surface:#141C20; --surface-2:#18242A; --border:#28363B; --hair:#1E2A2F;
+    --text:#E7EFF1; --muted:#94A6AB; --faint:#7D8F94;
+    --accent:#26C3D0; --accent-2:#5AD6DF; --accent-soft:#10312F;
+    --pass:#46C071; --warn:#E2A93E; --fail:#ED5B60;
+    --pass-soft:#12291B; --warn-soft:#2A2110; --fail-soft:#2C1416;
+    --s1:#26C3D0; --s2:#F29A45;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px -14px rgba(0,0,0,.6);
+  }
+  *{box-sizing:border-box;min-width:0}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0; background:var(--bg); color:var(--text); font-family:"IBM Plex Sans",system-ui,-apple-system,sans-serif;
+    font-size:16px; line-height:1.55; -webkit-font-smoothing:antialiased; overflow-x:clip}
+  .wrap{max-width:1100px; margin:0 auto; padding:clamp(20px,4vw,44px) clamp(16px,3.5vw,32px) 72px}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  h1,h2,h3{text-wrap:balance; margin:0}
+  a{color:var(--accent)}
+  .eyebrow{font-family:"IBM Plex Mono",monospace; font-size:12px; letter-spacing:.16em; text-transform:uppercase; color:var(--accent-2); font-weight:500}
+  header .title{font-size:clamp(28px,4.6vw,44px); font-weight:700; letter-spacing:-.02em; line-height:1.05; margin:12px 0 10px}
+  header .sub{color:var(--muted); max-width:68ch; font-size:15.5px; margin:0}
+  .meta-line{display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:16px; font-family:"IBM Plex Mono",monospace; font-size:12.5px; color:var(--muted)}
+  .meta-line b{color:var(--text); font-weight:500}
+  .verdict{display:flex; align-items:center; gap:14px; margin-top:26px; padding:16px 20px; border-radius:14px;
+    background:linear-gradient(100deg,var(--pass-soft),transparent 70%); border:1px solid color-mix(in srgb,var(--pass) 34%,transparent)}
+  .verdict .dot{width:12px;height:12px;border-radius:50%;background:var(--pass);box-shadow:0 0 0 4px color-mix(in srgb,var(--pass) 22%,transparent);flex:none}
+  .verdict .vtext{font-size:15px}
+  .verdict .vtext b{font-family:"IBM Plex Mono",monospace;font-weight:600}
+  .kpis{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-top:26px}
+  .kpi{background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:15px 16px; box-shadow:var(--shadow)}
+  .kpi .k-val{font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:26px; line-height:1; font-variant-numeric:tabular-nums}
+  .kpi .k-val .u{font-size:13px;color:var(--muted);font-weight:500}
+  .kpi .k-lab{margin-top:8px; font-size:13px; color:var(--muted); line-height:1.35}
+  .kpi.hl .k-val{color:var(--accent)}
+  section{margin-top:44px}
+  .s-head{display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 12px; margin-bottom:16px; padding-bottom:10px; border-bottom:1px solid var(--hair)}
+  .s-head h2{font-size:20px; font-weight:600; letter-spacing:-.01em}
+  .s-head .s-note{margin-left:auto; font-size:13px; color:var(--faint)}
+  .lead{color:var(--muted); font-size:14.5px; margin:-4px 0 18px; max-width:78ch}
+  .grid2{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:16px}
+  .card{background:var(--surface); border:1px solid var(--border); border-radius:13px; padding:18px; box-shadow:var(--shadow)}
+  .card h3{font-size:13px; font-family:"IBM Plex Mono",monospace; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); margin-bottom:14px}
+  .chip{display:inline-flex; align-items:center; gap:6px; font-family:"IBM Plex Mono",monospace; font-size:12px; font-weight:500; padding:2px 9px; border-radius:999px; border:1px solid transparent; white-space:nowrap}
+  .chip::before{content:""; width:6px; height:6px; border-radius:50%; background:currentColor; opacity:.85}
+  .c-pass{color:var(--pass); background:var(--pass-soft); border-color:color-mix(in srgb,var(--pass) 26%,transparent)}
+  .c-warn{color:var(--warn); background:var(--warn-soft); border-color:color-mix(in srgb,var(--warn) 26%,transparent)}
+  .c-fail{color:var(--fail); background:var(--fail-soft); border-color:color-mix(in srgb,var(--fail) 26%,transparent)}
+  .c-mla{color:var(--accent);background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 26%,transparent)}
+  .tbl-wrap{overflow-x:auto; border:1px solid var(--border); border-radius:12px; background:var(--surface)}
+  table{border-collapse:collapse; width:100%; font-size:13.5px}
+  th,td{text-align:left; padding:9px 12px; border-bottom:1px solid var(--hair); vertical-align:top}
+  thead th{font-family:"IBM Plex Mono",monospace; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:500; background:var(--surface-2)}
+  tbody tr:last-child td{border-bottom:none}
+  tr.grp td{background:var(--surface-2); font-family:"IBM Plex Mono",monospace; font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--accent-2); padding-top:7px; padding-bottom:7px}
+  td.id{font-family:"IBM Plex Mono",monospace; font-weight:500; white-space:nowrap}
+  td.r{text-align:right; font-variant-numeric:tabular-nums; font-family:"IBM Plex Mono",monospace; white-space:nowrap}
+  td .n{display:block; font-size:12px; color:var(--muted); margin-top:2px}
+  .acc{font-family:"IBM Plex Mono",monospace; font-variant-numeric:tabular-nums; white-space:nowrap}
+  .lab-str{font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--accent-2)}
+  .bars{display:flex; flex-direction:column; gap:11px}
+  .bar-row{display:grid; grid-template-columns:76px minmax(0,1fr); gap:12px; align-items:center}
+  .bar-row .bl{font-family:"IBM Plex Mono",monospace; font-size:12.5px; color:var(--muted)}
+  .bar-track{display:flex; align-items:center; gap:8px}
+  .bar{height:15px; border-radius:4px; min-width:2px}
+  .bar.pcie{background:var(--s1)}
+  .bar.som{background:var(--s2)}
+  .bar-val{font-family:"IBM Plex Mono",monospace; font-size:12px; font-variant-numeric:tabular-nums}
+  .legend{display:flex; flex-wrap:wrap; gap:8px 16px; margin-bottom:14px; font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--muted)}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .soak{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:16px}
+  .soak .big{font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:32px; color:var(--accent); font-variant-numeric:tabular-nums; line-height:1}
+  .soak .big .u{font-size:14px;color:var(--muted);font-weight:500}
+  .stat-line{display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px dashed var(--hair); font-size:13px}
+  .stat-line:last-child{border-bottom:none}
+  .stat-line .sv{font-family:"IBM Plex Mono",monospace; font-variant-numeric:tabular-nums}
+  .stat-line .sv.ok{color:var(--pass)}
+  .finding{border:1px solid var(--border); border-left-width:3px; border-radius:11px; padding:16px 18px; background:var(--surface); box-shadow:var(--shadow)}
+  .finding.warn{border-left-color:var(--warn)} .finding.info{border-left-color:var(--accent)} .finding.bad{border-left-color:var(--fail)}
+  .finding .fh{display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin-bottom:9px}
+  .finding .tag{font-family:"IBM Plex Mono",monospace; font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; padding:2px 8px; border-radius:6px}
+  .finding.warn .tag{background:var(--warn-soft); color:var(--warn)} .finding.info .tag{background:var(--accent-soft); color:var(--accent)} .finding.bad .tag{background:var(--fail-soft); color:var(--fail)}
+  .finding .fh h3{font-size:15px; font-weight:600}
+  .finding p{margin:0; font-size:13.8px; color:var(--muted)}
+  .finding p + p{margin-top:8px}
+  .finding b{color:var(--text); font-weight:600}
+  .gaps{display:flex; flex-direction:column; gap:10px; margin:0; padding:0; list-style:none}
+  .gaps li{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 14px; align-items:start; padding:12px 14px; border:1px solid var(--border); border-radius:10px; background:var(--surface)}
+  .gaps li .g{font-weight:600; font-size:14.5px}
+  .gaps li .d{grid-column:1/-1; font-size:13.5px; color:var(--muted)}
+  .gaps code,.finding code{font-family:"IBM Plex Mono",monospace; font-size:12px; background:var(--hair); padding:1px 5px; border-radius:5px}
+  details.prev{margin-top:44px; border:1px solid var(--border); border-radius:13px; background:var(--surface); box-shadow:var(--shadow)}
+  details.prev > summary{cursor:pointer; padding:16px 18px; font-weight:600; font-size:17px; list-style-position:inside}
+  details.prev > summary span{font-weight:400; color:var(--muted); font-size:14px}
+  details.prev .inner{padding:0 18px 22px}
+  details.prev section{margin-top:28px}
+  summary:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:13px}
+  .note{font-size:12.8px; color:var(--muted); margin:12px 2px 0}
+  footer{margin-top:52px; padding-top:20px; border-top:1px solid var(--hair); color:var(--faint); font-size:12.5px; font-family:"IBM Plex Mono",monospace; display:flex; flex-wrap:wrap; gap:6px 18px}
+  @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--hair)}.stack tr.grp{padding:0}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:calc(8em + 12px);text-align:start;white-space:normal}.stack tr.grp td{padding-inline-start:12px}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-family:"IBM Plex Mono",monospace}.stack tr.grp td::before{content:none}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head><body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">SiMa Modalix · OAAX runtime + conversion toolchain</div>
+    <h1 class="title">24 of 25 evaluation models run on Modalix</h1>
+    <p class="sub">A 25-model evaluation list (YOLO and DETR-style detectors, classifiers, CLIP and SigLIP2 vision-language encoders) checked on SDK 3.0.0: what compiles, where it runs (MLA vs. CPU), how close it stays to FP32, and how fast it runs on the PCIe card. 22 of the 25 run as a single MLA stage (the three text encoders add a small embedding lookup on the CPU); D-FINE is blocked on two compiler bugs.</p>
+    <div class="meta-line">
+      <span>toolchain <b>sima-oaax-toolchain 3.0.0 (main)</b></span>
+      <span>stack <b>SDK 3.0.0 / Neat 0.6.0</b></span>
+      <span>run <b>2026-12-22 → 12-23</b></span>
+      <span>previous campaign <b>SDK 2.1.3, Aug 2026</b> (below)</span>
+    </div>
+    <div class="verdict">
+      <span class="dot"></span>
+      <span class="vtext"><b>Chip: 24/25 supported.</b> The conversion toolchain still needs work: only 13 of the 25 convert unmodified, and some of those need bf16 or a graph rewrite to be accurate. Those fixes are in progress (section 4).</span>
+    </div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi hl"><div class="k-val">24<span class="u">/25</span></div><div class="k-lab">models run on Modalix (D-FINE blocked by the compiler)</div></div>
+    <div class="kpi hl"><div class="k-val">22<span class="u">/25</span></div><div class="k-lab">single MLA stage, no compiler fallback to the CPU</div></div>
+    <div class="kpi"><div class="k-val">0.526</div><div class="k-lab">YOLOv8s int8 mAP measured on the PCIe card (FP32 0.540)</div></div>
+    <div class="kpi"><div class="k-val">0.9999</div><div class="k-lab">CLIP B/32 bf16 on the card, cosine vs. FP32</div></div>
+    <div class="kpi"><div class="k-val">13<span class="u">/25</span></div><div class="k-lab">convert unmodified through the toolchain today</div></div>
+  </div>
+
+  <section>
+    <div class="s-head"><h2>1 · Support matrix</h2><span class="s-note">accuracy: host simulation, verified identical to the card</span></div>
+    <p class="lead">Accuracy is FP32 → Modalix. Detectors: COCO mAP@[.5:.95] on 100 held-out val2017 images (D-FINE and RF-DETR: 10 images, so treat those as indicative). Classifiers: ImageNet top-1 on 200 val images (one per class). Encoders: zero-shot ImageNet top-1 over 200 classes ("a photo of a {class}."), with both image and text on Modalix. Face detection, emotion and MobileNetV2 have no labelled set here, so they are compared to FP32 outputs on 20 images. "Toolchain as-is" is the unmodified ONNX through the conversion toolchain.</p>
+    <div class="tbl-wrap">
+      <table class="stack">
+        <thead><tr><th>Model</th><th>Precision</th><th>Runs on</th><th>FP32 → Modalix</th><th>Toolchain as-is</th></tr></thead>
+        <tbody id="matrix"></tbody>
+      </table>
+    </div>
+    <p class="note">Ultralytics models (YOLOv5–YOLO26) were evaluated under AGPL-3.0 for evaluation only. Calibration: 50 COCO or ImageNet images per model, with the normalisation each model expects.</p>
+  </section>
+
+  <section>
+    <div class="s-head"><h2>2 · PCIe card benchmarks</h2><span class="s-note">one model loaded at a time, health-checked between loads</span></div>
+    <p class="lead">These packs were built by the conversion toolchain (int8) and run on a Modalix PCIe card. mAP is measured from the card's raw outputs, decoded on the host. Single-stream fps is synchronous: one frame in flight, so it includes PCIe round-trip latency. Aggregate fps is 20 concurrent streams with the box decode done on the card. <b>Those runs counted completed frames only and did not check the decoded boxes, so treat the 20-stream figures as provisional until a re-run with output sampling.</b> The card mAP and single-stream figures are verified.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3>Detectors · 20-stream aggregate (outputs not yet verified)</h3>
+        <div class="legend"><span><i style="background:var(--s1)"></i>20 streams, on-card decode (provisional)</span><span><i style="background:var(--s2)"></i>1 stream, sync</span></div>
+        <div class="bars" id="detbars"></div>
+      </div>
+      <div class="card">
+        <h3>Detectors · on the card</h3>
+        <div class="tbl-wrap" style="border:none">
+          <table class="stack">
+            <thead><tr><th>Model</th><th style="text-align:right">Card mAP</th><th style="text-align:right">1-stream fps</th><th style="text-align:right">20-stream fps*</th></tr></thead>
+            <tbody id="dettbl"></tbody>
+          </table>
+        </div>
+        <p class="note">A pack that returns raw head tensors instead of decoded boxes tops out at about 640 fps, because it moves about 4.8 MB per frame over PCIe. Decoding on the card avoids that limit. *Provisional: outputs not checked in the 20-stream runs.</p>
+        <p class="note"><b>How these were checked (2026-12-23):</b> every card mAP, cosine and single-stream fps above was recomputed from the saved raw card outputs and matched to the last digit. YOLOv8s boxes from the card were also drawn on COCO images and line up with the ground truth. The 20-stream figures count completed frames only and will be re-run with output checks.</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Vision encoders · on the card</h3>
+      <div class="tbl-wrap" style="border:none">
+        <table class="stack">
+          <thead><tr><th>Model / build</th><th style="text-align:right">Cosine vs. FP32</th><th style="text-align:right">1-stream fps</th><th>Verdict</th></tr></thead>
+          <tbody id="enctbl"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="s-head"><h2>3 · Findings</h2></div>
+    <div class="grid2">
+      <div class="finding bad">
+        <div class="fh"><span class="tag">Silent corruption</span><h3>Stride-32 convolutions (CLIP B/32)</h3></div>
+        <p>The MLA supports conv strides up to 31. CLIP B/32's patch embedding is a stride-32 conv, yet it <b>compiles to a single MLA stage with no warning</b> and returns wrong embeddings on the card (cosine 0.585 vs. FP32). Host simulation does not show it.</p>
+        <p><b>Fix:</b> rewrite the conv as Reshape + MatMul, which is mathematically exact (cosine 1.0). bf16 then gives cosine 0.9999 on the card.</p>
+      </div>
+      <div class="finding info">
+        <div class="fh"><span class="tag">Verified</span><h3>Host simulation = card, bit for bit</h3></div>
+        <p>The quantized host simulation and the PCIe card produced identical outputs (per-head cosine 1.000 on YOLOv8s). So accuracy can be measured on the host, with the board used only for speed, which also avoids load/unload churn on the MLA.</p>
+        <p>The one exception is the stride-32 case above, which only shows up on the card.</p>
+      </div>
+      <div class="finding warn">
+        <div class="fh"><span class="tag">int8 pitfall</span><h3>One output tensor mixing boxes and scores</h3></div>
+        <p>YOLOv5s exported with its decode in the graph puts pixel coordinates (0–640) and probabilities (0–1) into one tensor. int8 gives that tensor a single scale, so <b>every score rounds to zero: mAP 0.46 → 0.00</b>.</p>
+        <p>Cutting the graph at the three raw head convs and decoding on the host gives 0.44.</p>
+      </div>
+      <div class="finding warn">
+        <div class="fh"><span class="tag">Precision</span><h3>Transformers need bf16</h3></div>
+        <p>int8 is not usable for ViT and text encoders. Image cosine drops to 0.21 (SigLIP2) and 0.81 (CLIP), and int8 text encoders take zero-shot accuracy to ~0%.</p>
+        <p><b>bf16 matches FP32:</b> cosine ≥ 0.9996 and zero-shot within 0.015. EfficientNet-B0 also prefers bf16 (int8 top-1 0.74 vs. 0.785).</p>
+      </div>
+      <div class="finding warn">
+        <div class="fh"><span class="tag">Compiler</span><h3>DETR-style detectors</h3></div>
+        <p><b>D-FINE-S:</b> int8 quantization fails (NaN in a LayerNorm lookup table), and bf16 hits a compiler range assertion. <b>RF-DETR-S:</b> GridSample is bf16-only, and the model runs as 2 MLA + 4 CPU stages (mAP 0.615 → 0.602). <b>PicoDet-S:</b> int8 collapses its class scores (mAP 0.001); bf16 works (0.390), but its batch-axis reshapes run on the CPU.</p>
+        <p>These are being raised with the SiMa compiler team.</p>
+      </div>
+      <div class="finding info">
+        <div class="fh"><span class="tag">Encoders</span><h3>Text encoders: embedding lookup on the CPU</h3></div>
+        <p>Text encoders take int64 token ids, which the MLA does not consume. The split that works: <b>token + position embedding lookup on the CPU</b>, the transformer on the MLA (bf16), and, for CLIP only, the end-of-text pick and the 512×512 projection back on the CPU. The split is exact (max difference 0 vs. the original graph).</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="s-head"><h2>4 · Conversion toolchain: gaps being fixed</h2><span class="s-note">every model below already runs on the chip by hand</span></div>
+    <ul class="gaps" id="gaps"></ul>
+  </section>
+
+  <details class="prev">
+    <summary>Previous campaign · <span>SDK 2.1.3 / Neat 0.4.0 · Aug 2026 · anchor-free YOLO families, custom models, soak tests</span></summary>
+    <div class="inner">
+      <div class="kpis">
+        <div class="kpi hl"><div class="k-val">17<span class="u">/17</span></div><div class="k-lab">COCO + bf16 variants convert single-MLA (A65=0)</div></div>
+        <div class="kpi"><div class="k-val">25<span class="u">/29</span></div><div class="k-lab">artifacts built across the full matrix</div></div>
+        <div class="kpi"><div class="k-val">10<span class="u">/12</span></div><div class="k-lab">custom models convert</div></div>
+        <div class="kpi hl"><div class="k-val">391.8<span class="u"> fps</span></div><div class="k-lab">PCIe soak, yolo26n sustained (300k frames)</div></div>
+        <div class="kpi hl"><div class="k-val">274.1<span class="u"> fps</span></div><div class="k-lab">SOM soak, yolo26n sustained (600k frames, 0 drops)</div></div>
+      </div>
+
+      <section>
+        <div class="s-head"><h2>Conversion coverage</h2></div>
+        <p class="lead">YOLOv8 (n·s·m), v9 (t·s), v10 (n·s), 11 (n·s·m), 12 (n·s) and 26 (n·s·m) all compiled to a single MLA segment with zero A65 fallback, in both int8 and bf16, from .pt, model-name or .onnx inputs. v8–v12 heads decode as <span class="mono">yolov8</span>; the DFL-free YOLO26 head decodes as <span class="mono">yolo26</span>.</p>
+        <div class="card">
+          <h3>Custom models: labels auto-extracted</h3>
+          <div class="tbl-wrap" style="border:none">
+            <table class="stack">
+              <thead><tr><th>Model</th><th style="text-align:right">Classes</th><th>Labels (start)</th><th>Result</th></tr></thead>
+              <tbody id="custom"></tbody>
+            </table>
+          </div>
+          <p class="note">Class count is read from the model, never defaulted to 80. Labels flow Ultralytics → ONNX metadata → <span class="mono">oaax_meta.json</span>. <b>drone_uav</b> (a doubled module prefix hid its heads) and <b>license_plate</b> (dynamic 0×0 input) were fixed. <b>face_mask</b> was rejected as a YOLOv5 anchor head, which the current campaign now covers. <b>wildlife</b> was skipped because compiling it reset the PCIe host.</p>
+        </div>
+      </section>
+
+      <section>
+        <div class="s-head"><h2>One artifact, both paths</h2></div>
+        <div class="card">
+          <div class="legend"><span><i style="background:var(--s1)"></i>PCIe card</span><span><i style="background:var(--s2)"></i>Native SOM</span></div>
+          <div class="bars" id="fpsbars"></div>
+          <p class="note">The same compiled <span class="mono">model.sima</span> ran on the PCIe card and natively on the SOM, with identical labels and correct decode. Steady-state fps, single model.</p>
+        </div>
+      </section>
+
+      <section>
+        <div class="s-head"><h2>Multi-model and long-duration soak</h2></div>
+        <div class="grid2">
+          <div class="card">
+            <h3>4 queues + refused 5th · PCIe</h3>
+            <div class="stat-line"><span>yolov8s / yolo11n / yolo26n / custom weapon</span><span class="sv">49.8 / 49.1 / 46.7 / 54.1 fps</span></div>
+            <div class="stat-line"><span>aggregate across queues</span><span class="sv">≈ 200 fps</span></div>
+            <div class="stat-line"><span>5th load (queue 4)</span><span class="sv ok">refused ✓</span></div>
+            <div class="stat-line"><span>per-queue labels</span><span class="sv ok">correct, no crosstalk</span></div>
+          </div>
+          <div class="card">
+            <h3>Sustained soak · yolo26n</h3>
+            <div class="soak">
+              <div>
+                <div class="big">391.8<span class="u"> fps</span></div>
+                <div class="stat-line"><span>PCIe · 300k frames</span><span class="sv">12.75 min</span></div>
+                <div class="stat-line"><span>latency p95</span><span class="sv">10.3 ms</span></div>
+                <div class="stat-line"><span>temp</span><span class="sv">59→66 °C</span></div>
+              </div>
+              <div>
+                <div class="big">274.1<span class="u"> fps</span></div>
+                <div class="stat-line"><span>SOM · 600k frames</span><span class="sv">~36 min</span></div>
+                <div class="stat-line"><span>dropped frames / CMA</span><span class="sv ok">0 / flat</span></div>
+                <div class="stat-line"><span>temp</span><span class="sv">52→58 °C</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="grid2" style="margin-top:16px">
+          <div class="finding warn">
+            <div class="fh"><span class="tag">Finding A · host</span><h3>PCIe host hard-reset ×2</h3></div>
+            <p>The x86 PCIe host rebooted twice, both times within ~2 min of compiling one particular model, with no inference running. This matches the known "host resets with the 2.1.3 driver bound" issue. With that model excluded, the host stayed stable for ~2.5 h of inference and soak. The native SOM path never reset. Escalated to SiMa.</p>
+          </div>
+          <div class="finding info">
+            <div class="fh"><span class="tag">Finding B · fixed</span><h3>PCIe timeout on very large images</h3></div>
+            <p>A 960×1280 input built a 14.7 MB float tensor per frame and stalled past the 30 s pull timeout. Capping the longest side at 640 (the card letterboxes anyway) fixed it: 50 fps with correct labels. The timeout message now names the cause.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </details>
+
+  <footer>
+    <span>Modalix OAAX validation</span>
+    <span>SDK 3.0.0 campaign: 25 models · PCIe card</span>
+    <span>SDK 2.1.3 campaign: PCIe card + SOM</span>
+    <span>one model loaded at a time throughout</span>
+  </footer>
+</div>
+
+<script>
+{
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const chip = (k, t) => `<span class="chip c-${k}">${esc(t)}</span>`;
+
+  // [model, precision, runs-on chip kind, runs-on text, accuracy, note, toolchain kind, toolchain text]
+  const M = [
+    ['Ultralytics and classic YOLO'],
+    ['YOLOv5s', 'int8', 'mla', '1 MLA', '0.463 → 0.440', 'cut at the raw heads; with in-graph decode int8 gives 0.00', 'fail', 'rejected: anchor-based'],
+    ['YOLOv8s', 'int8', 'mla', '1 MLA', '0.540 → 0.529', '', 'pass', 'OK'],
+    ['YOLOv9s', 'int8', 'mla', '1 MLA', '0.561 → 0.550', '', 'pass', 'OK'],
+    ['YOLOv10s', 'int8', 'mla', '1 MLA', '0.534 → 0.519', 'NMS-free', 'pass', 'OK'],
+    ['YOLO11s', 'int8', 'mla', '1 MLA', '0.545 → 0.533', '', 'pass', 'OK'],
+    ['YOLO12s', 'int8', 'mla', '1 MLA', '0.529 → 0.518', 'area attention on the MLA', 'pass', 'OK'],
+    ['YOLO26s', 'int8', 'mla', '1 MLA', '0.543 → 0.508', 'NMS-free', 'pass', 'OK'],
+    ['YOLOv4-tiny', 'int8', 'mla', '1 MLA', '0.286 → 0.250', '', 'pass', 'OK'],
+    ['YOLOX-Nano', 'int8', 'mla', '1 MLA', '0.333 → 0.206', 'int8-sensitive; bf16 recommended', 'fail', 'rejected: anchor check'],
+    ['YOLOX-Tiny', 'int8', 'mla', '1 MLA', '0.390 → 0.370', '', 'fail', 'rejected: anchor check'],
+    ['YOLOX-S', 'int8', 'mla', '1 MLA', '0.497 → 0.479', '', 'fail', 'rejected: anchor check'],
+    ['Other detectors'],
+    ['D-FINE-S', '—', 'fail', 'not yet', 'FP32 0.549', '10 images; int8: NaN in LayerNorm quantization; bf16: compiler assertion', 'fail', 'rejected: 2nd dynamic input'],
+    ['PicoDet-S 416', 'bf16', 'warn', '2 MLA + 4 CPU', '0.392 → 0.390', 'post-NMS cut; int8 collapses the scores (0.001)', 'fail', 'rejected: 2 inputs, in-graph NMS'],
+    ['RF-DETR-S', 'bf16', 'warn', '2 MLA + 4 CPU', '0.615 → 0.602', '10 images; GridSample is bf16-only', 'fail', 'failed (int8 GridSample)'],
+    ['Face detection', 'int8', 'mla', '1 MLA', 'cosine 1.000', 'vs FP32, 20 images; SNR 41.5 dB', 'pass', 'OK'],
+    ['Classifiers'],
+    ['Emotion (64×64 gray, NHWC)', 'int8', 'mla', '1 MLA', 'cosine 0.996', 'vs FP32, 20 images; top-1 agreement 95%', 'fail', 'rejected: NHWC / 1-channel'],
+    ['ResNet50', 'int8', 'mla', '1 MLA', '0.830 → 0.815', '', 'pass', 'OK'],
+    ['EfficientNet-B0', 'bf16', 'mla', '1 MLA', '0.780 → 0.785', 'int8: 0.740', 'pass', 'OK (int8, lossy)'],
+    ['MobileNetV2 0.35 (NHWC)', 'int8', 'mla', '1 MLA', 'cosine 0.981', 'vs FP32, 20 images; untrained 3-class head', 'fail', 'rejected: NHWC'],
+    ['Vision-language encoders (zero-shot, image + text both on Modalix)'],
+    ['CLIP ViT-B/32 image', 'bf16', 'mla', '1 MLA', '0.800 → 0.795', 'needs the stride-32 patch-embed rewrite', 'warn', 'compiles, wrong output'],
+    ['CLIP ViT-B/32 text', 'bf16', 'mla', '1 MLA + CPU lookup', 'cosine 0.9998', 'embedding lookup, end-of-text pick and projection on the CPU', 'fail', 'rejected: int64 ids'],
+    ['SigLIP2 B/16-224 image', 'bf16', 'mla', '1 MLA', '0.900 → 0.885', '', 'warn', 'compiles int8: cosine 0.21'],
+    ['SigLIP2 B/16-224 text', 'bf16', 'mla', '1 MLA + CPU lookup', 'cosine 0.9999', '', 'fail', 'rejected: int64 ids'],
+    ['SigLIP2 B/16-384 image', 'bf16', 'mla', '1 MLA', '0.925 → 0.925', '', 'warn', 'compiles int8: lossy'],
+    ['SigLIP2 B/16-384 text', 'bf16', 'mla', '1 MLA + CPU lookup', 'cosine 0.9999', '', 'fail', 'rejected: int64 ids'],
+  ];
+  document.getElementById('matrix').innerHTML = M.map(r => r.length === 1
+    ? `<tr class="grp"><td colspan="5">${esc(r[0])}</td></tr>`
+    : `<tr><td class="id">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td>${chip(r[2], r[3])}</td><td><span class="acc">${esc(r[4])}</span>${r[5] ? `<span class="n">${esc(r[5])}</span>` : ''}</td><td>${chip(r[6], r[7])}</td></tr>`).join('');
+
+  // [model, card mAP, 1-stream sync fps, 20-stream fps]
+  const D = [['YOLOv8s', 0.526, 80.6, 855], ['YOLOv9s', 0.548, 65.7, 700], ['YOLOv10s', 0.526, 67.1, 849],
+             ['YOLO11s', 0.534, 68.6, 831], ['YOLO12s', 0.518, 47.3, 129], ['YOLO26s', 0.511, 96.2, 746]];
+  document.getElementById('dettbl').innerHTML = D.map(d =>
+    `<tr><td class="id">${esc(d[0])}</td><td class="r">${d[1].toFixed(3)}</td><td class="r">${d[2]}</td><td class="r">${d[3]}</td></tr>`).join('');
+  const dmax = 900;
+  document.getElementById('detbars').innerHTML = D.map(d =>
+    `<div class="bar-row"><div class="bl">${esc(d[0])}</div><div style="display:flex;flex-direction:column;gap:5px">
+      <div class="bar-track"><div class="bar pcie" style="width:${d[3] / dmax * 88}%"></div><div class="bar-val">${d[3]}</div></div>
+      <div class="bar-track"><div class="bar som" style="width:${d[2] / dmax * 88}%"></div><div class="bar-val">${d[2]}</div></div></div></div>`).join('');
+
+  const E = [
+    ['CLIP B/32 image · patch rewrite + bf16', '0.9999', '151', 'pass', 'matches FP32'],
+    ['CLIP B/32 image · patch rewrite + int8', '0.826', '230', 'warn', 'too lossy (zero-shot 0.64)'],
+    ['CLIP B/32 image · as exported, int8', '0.585', '220', 'fail', 'silent corruption'],
+    ['SigLIP2 B/16-224 image · bf16', '0.9996', '99', 'pass', 'matches FP32'],
+  ];
+  document.getElementById('enctbl').innerHTML = E.map(e =>
+    `<tr><td class="id">${esc(e[0])}</td><td class="r">${e[1]}</td><td class="r">${e[2]}</td><td>${chip(e[3], e[4])}</td></tr>`).join('');
+
+  const G = [
+    ['YOLOv5 and YOLOX rejected as "anchor-based"', 'warn', 'in progress', 'Cut at the raw per-level heads (YOLOv5 [na·(5+nc),H,W] with anchors read from the graph; YOLOX [4+1+nc,H,W] as logits), and decode in the runtime.'],
+    ['NHWC and grayscale inputs', 'warn', 'in progress', 'Detect the layout and channel count from the ONNX input instead of assuming NCHW RGB. Affects emotion and MobileNetV2.'],
+    ['Transformers default to int8', 'warn', 'in progress', 'Choose bf16 automatically for attention-heavy models (ViT and text encoders, DETR), and rewrite stride ≥ 32 convs before compiling so they cannot silently corrupt.'],
+    ['Text encoders (int64 token ids)', 'warn', 'planned', 'Ship the embedding table in the pack: lookup on the CPU, transformer body on the MLA, CLIP projection on the CPU.'],
+    ['Second inputs and in-graph post-processing (D-FINE, PicoDet)', 'warn', 'planned', 'Cut the post-processor and its extra input, and run box selection in the runtime. D-FINE additionally needs the compiler fixes.'],
+    ['Per-model input normalisation', 'warn', 'planned', 'Calibration currently assumes 0–1 pixels. ImageNet, CLIP and [-1,1] models need their own mean/std, set per model or read from the model.'],
+  ];
+  document.getElementById('gaps').innerHTML = G.map(g =>
+    `<li><span class="g">${esc(g[0])}</span>${chip(g[1], g[2])}<span class="d">${esc(g[3])}</span></li>`).join('');
+
+  const C = [['weapon', 4, 'Gun, explosion, grenade, knife'], ['ppe_safety', 5, 'hardhat, no-hardhat, vest…'], ['traffic_sign', 19, 'all-ending, no-parking…'],
+             ['vehicle_dl', 3, 'car, pedestrian, cyclist'], ['face_dl', 1, 'face'], ['fire_smoke', 2, 'Fire, Smoke'],
+             ['pothole_road', 5, 'crack types, Pothole'], ['retail_sku', 2, 'empty, product']];
+  document.getElementById('custom').innerHTML = C.map(c =>
+    `<tr><td class="id">${esc(c[0])}</td><td class="r">${c[1]}</td><td class="lab-str">${esc(c[2])}</td><td>${chip('pass', 'ok')}</td></tr>`).join('');
+
+  const F = [['yolov8s', 175, 246], ['yolov9t', 191, 144], ['yolov10n', 213, 261], ['yolo11n', 208, 255], ['yolo12n', 166, 205], ['yolo26n', 193, 251]];
+  document.getElementById('fpsbars').innerHTML = F.map(d =>
+    `<div class="bar-row"><div class="bl">${esc(d[0])}</div><div style="display:flex;flex-direction:column;gap:5px">
+      <div class="bar-track"><div class="bar pcie" style="width:${d[1] / 270 * 88}%"></div><div class="bar-val">${d[1]}</div></div>
+      <div class="bar-track"><div class="bar som" style="width:${d[2] / 270 * 88}%"></div><div class="bar-val">${d[2]}</div></div></div></div>`).join('');
+}
+</script>
+</body></html>
